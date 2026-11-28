@@ -58,15 +58,18 @@ class PoolTest(unittest.TestCase):
         self.pool = Pool(limit=2)
         self.addCleanup(self.pool.close)
 
-    def test_warm_session_does_not_initialize_again(self):
+    def test_warm_process_gets_fresh_session_each_lease(self):
         with self.pool.lease(('profile', 'model'), Worker, monotonic() + 1, None) as cold:
-            self.assertEqual(len(cold.requests), 2)
+            self.assertEqual([m for m, _ in cold.requests], ['initialize', 'session/new'])
         with self.pool.lease(('profile', 'model'), Worker, monotonic() + 2, None) as warm:
             self.assertIs(warm, cold)
-            self.assertEqual(len(warm.requests), 2)
+            # Same process (no respawn), but a clean session so no conversation
+            # state carries over and the prompt prefix stays cacheable.
+            self.assertEqual([m for m, _ in warm.requests],
+                             ['initialize', 'session/new', 'initialize', 'session/new'])
 
     def test_idle_expiration_closes_only_the_current_idle_worker(self):
-        self.assertEqual(self.pool.idle_seconds, 300)
+        self.assertEqual(self.pool.idle_seconds, 3600)
         with self.pool.lease('key', Worker, monotonic() + 1, None) as worker:
             pass
         original_timer = worker.idle_timer

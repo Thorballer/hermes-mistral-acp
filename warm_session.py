@@ -117,7 +117,7 @@ class Worker:
 
 
 class Pool:
-    def __init__(self, *, limit=4, idle_seconds=300):
+    def __init__(self, *, limit=4, idle_seconds=3600):
         self.idle = OrderedDict()
         self.lock = Lock()
         self.active = BoundedSemaphore(limit)
@@ -167,13 +167,15 @@ class Pool:
                 worker = create()
             if stream is not None:
                 stream.attach(worker.abort)
-            if worker.session is None:
-                worker.request('initialize', _INIT, deadline=deadline)
-                worker.session = worker.request('session/new', {
-                    'cwd': worker.owner._acp_cwd, 'mcpServers': [],
-                }, deadline=deadline)
-                if not (worker.session or {}).get('sessionId'):
-                    raise RuntimeError('Vibe ACP did not return a session ID')
+            # Fresh ACP session per lease: the process stays warm (no re-import, no
+            # re-spawn) but no conversation state carries between turns, so the
+            # prompt prefix stays byte-identical and server-side caching still hits.
+            worker.request('initialize', _INIT, deadline=deadline)
+            worker.session = worker.request('session/new', {
+                'cwd': worker.owner._acp_cwd, 'mcpServers': [],
+            }, deadline=deadline)
+            if not (worker.session or {}).get('sessionId'):
+                raise RuntimeError('Vibe ACP did not return a session ID')
             log_ready('reused' if reused else 'started', started)
             yield worker
             good = True
