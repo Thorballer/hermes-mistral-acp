@@ -154,10 +154,13 @@ def install(agent_class):
                                     content=TextContentBlock(type="text", text=text),
                                 ))
                             elif message.reasoning_content or message.tool_calls:
-                                # The parent treats this as progress, not user-visible text.
+                                # Forward the model's own reasoning so the client can show
+                                # progress; fall back to a keepalive when only a tool call
+                                # arrived (that still resets the stall watchdog).
                                 await self.client.session_update(session_id=session.id, update=AgentThoughtChunk(
                                     session_update="agent_thought_chunk", message_id=message_id,
-                                    content=TextContentBlock(type="text", text="inference in progress"),
+                                    content=TextContentBlock(type="text",
+                                                             text=message.reasoning_content or "inference in progress"),
                                 ))
                             result = part if result is None else result + part
             else:
