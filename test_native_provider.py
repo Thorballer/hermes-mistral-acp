@@ -142,3 +142,24 @@ class NativeProviderTest(unittest.TestCase):
     def test_unsupported_multimodal_content_does_not_silently_disappear(self):
         with self.assertRaisesRegex(ValueError, "text messages only"):
             prepare_messages([dict(role="user", content=[dict(type="image_url")])], NS)
+
+
+class StableCommandKeyTest(unittest.TestCase):
+    """The warm pool must key on a path that survives Hermes's per-process staging."""
+
+    def test_staging_paths_collapse_to_one_key(self):
+        from native_provider import stable_command_key
+        a = ('/Users/x/.hermes/runtime/provider-plugins/owned-z8moyig9/'
+             '_hermes_user_provider_0c54ae421f_mistral_acp_4697a96db061/mistral-acp/vibe-acp-local')
+        b = ('/Users/x/.hermes/runtime/provider-plugins/owned-pb2vj75w/'
+             '_hermes_user_provider_0c54ae421f_mistral_acp_4697a96db061/mistral-acp/vibe-acp-local')
+        self.assertEqual(stable_command_key(a), stable_command_key(b))
+
+    def test_custom_launcher_keeps_its_path(self):
+        from native_provider import stable_command_key
+        custom = '/opt/mine/vibe-acp-local'
+        self.assertEqual(stable_command_key(custom), custom)
+
+    def test_empty_is_passthrough(self):
+        from native_provider import stable_command_key
+        self.assertIsNone(stable_command_key(None))

@@ -22,6 +22,26 @@ def repair_launcher(command, default):
     return command
 
 
+def stable_command_key(command):
+    """Pool-key form of a launcher path, stable across Hermes processes.
+
+    Hermes materializes each plugin into a per-process staging directory
+    (``runtime/provider-plugins/owned-<random>/...``), so the absolute launcher
+    path differs on every start. Keying the warm pool on it would spawn a fresh
+    Vibe worker for every process and never reuse one. Collapse the staging
+    prefix to a constant; a custom launcher outside that tree keeps its path.
+    """
+    if not command:
+        return command
+    parts = Path(command).parts
+    if (len(parts) >= 6 and parts[-6:-4] == ("runtime", "provider-plugins")
+            and parts[-4].startswith(("owned-", "unswept-"))
+            and parts[-3].startswith("_hermes_user_provider_")
+            and parts[-2:] == ("mistral-acp", "vibe-acp-local")):
+        return "<plugin>/vibe-acp-local"
+    return str(command)
+
+
 def response_from_wire(result, *, stream):
     if not isinstance(result, dict) or not isinstance(result.get("message"), dict):
         raise RuntimeError("Vibe returned an invalid structured completion")
@@ -107,7 +127,8 @@ def client_class(base, stream_context, live, warm=None):
                 if warm is not None and home is None:
                     raise RuntimeError('Mistral Vibe ACP is available only in the local launch profile')
                 if warm is not None:
-                    key = (home, self._acp_command, tuple(self._acp_args), self._acp_cwd, requested)
+                    key = (home, stable_command_key(self._acp_command), tuple(self._acp_args),
+                           self._acp_cwd, requested)
                     worker_type = warm.Worker
 
                     def create():
