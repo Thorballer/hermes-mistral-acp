@@ -37,19 +37,23 @@ def main():
             f"This local Vibe ACP extension supports {SUPPORTED_VERSION}, not {installed}. "
             "Use stock vibe-acp explicitly or review the extension for the new Vibe release."
         )
-    if "--hermes-native" in sys.argv[1:]:
+    hermes_native = "--hermes-native" in sys.argv[1:]
+    if hermes_native:
         sys.argv.remove("--hermes-native")
     # Child-only overrides. The vendor CLI remains the owner of its sign-in;
     # do not inherit a metered key supplied by the Hermes process.
     os.environ.pop("MISTRAL_API_KEY", None)
     os.environ.pop("DEBUG_MODE", None)
     os.environ["VIBE_ENABLE_TELEMETRY"] = "false"
-    os.environ["VIBE_ENABLE_CONNECTORS"] = "false"
-    os.environ["VIBE_DEFAULT_AGENT"] = "ask"
-    os.environ["VIBE_DISABLED_TOOLS"] = '["*"]'
+    if hermes_native:
+        # Disabling the vendor agent loop only makes sense when Hermes owns it;
+        # without --hermes-native the session has to stay stock Vibe.
+        os.environ["VIBE_ENABLE_CONNECTORS"] = "false"
+        os.environ["VIBE_DEFAULT_AGENT"] = "ask"
+        os.environ["VIBE_DISABLED_TOOLS"] = '["*"]'
     from vibe.acp.entrypoint import main as vibe_main
 
-    if not any(flag in sys.argv[1:] for flag in ("--setup", "--help", "-h", "--version", "-v")):
+    if hermes_native and not any(flag in sys.argv[1:] for flag in ("--setup", "--help", "-h", "--version", "-v")):
         from acp.schema import SetSessionConfigOptionResponse
         from vibe.acp.agent import VibeAcpAgent
         from vibe.acp.exceptions import InvalidRequestError
